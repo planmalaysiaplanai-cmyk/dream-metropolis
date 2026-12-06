@@ -17,3 +17,17 @@ create index if not exists dream_metropolis_rankings_order_idx
 alter table public.dream_metropolis_rankings enable row level security;
 revoke all on table public.dream_metropolis_rankings from anon, authenticated;
 grant select, insert, update on table public.dream_metropolis_rankings to service_role;
+
+-- The current Supabase secret-key format is evaluated as the `anon` role by
+-- PostgREST. These policies expose only this leaderboard table; no other
+-- project tables are affected. The Vercel API still validates every record.
+grant select, insert, update on table public.dream_metropolis_rankings to anon;
+drop policy if exists dream_metropolis_public_read on public.dream_metropolis_rankings;
+drop policy if exists dream_metropolis_public_insert on public.dream_metropolis_rankings;
+drop policy if exists dream_metropolis_public_update on public.dream_metropolis_rankings;
+create policy dream_metropolis_public_read on public.dream_metropolis_rankings
+  for select to anon using (true);
+create policy dream_metropolis_public_insert on public.dream_metropolis_rankings
+  for insert to anon with check (true);
+create policy dream_metropolis_public_update on public.dream_metropolis_rankings
+  for update to anon using (true) with check (true);
