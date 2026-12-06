@@ -120,4 +120,21 @@ app.use((error, _request, response, _next) => {
   response.status(500).json({ error: 'Unable to update the leaderboard right now.' });
 });
 
-app.listen(port, () => console.log(`Dream Metropolis listening on ${port}`));
+// Vercel loads this file as a serverless handler; local development still
+// starts the normal Express listener.
+if (!process.env.VERCEL) {
+  app.listen(port, () => console.log(`Dream Metropolis listening on ${port}`));
+}
+
+app.use((error, _request, response, _next) => {
+  console.error(error);
+  response.status(500).json({ error: 'Unable to update the leaderboard right now.' });
+});
+
+// Vercel loads this file as a serverless handler; local development still
+// starts the normal Express listener.
+if (!process.env.VERCEL) {
+  app.listen(port, () => console.log(`Dream Metropolis listening on ${port}`));
+}
+
+export default app;
