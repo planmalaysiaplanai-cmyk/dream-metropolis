@@ -59,7 +59,6 @@ async function supabaseRequest(url, options = {}) {
     ...options,
     headers: {
       apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
