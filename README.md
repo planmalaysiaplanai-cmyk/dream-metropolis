@@ -1,35 +1,32 @@
 # PLANKids Dream Metropolis
 
-Permainan ini kini mempunyai papan markah bersama. Setiap pemain menerima `rankId` rawak dalam pelayar mereka; rekod terbaik bagi ID itu sahaja dikemas kini dalam Firestore. Nama panggilan dan nama bandar sahaja dihantar—jangan minta nama sebenar kanak-kanak.
+Permainan ini mempunyai leaderboard awam bersama. Pemain hanya menghantar nama panggilan, nama bandar, level, skor dan masa—jangan minta nama sebenar kanak-kanak.
+
+## Supabase leaderboard
+
+1. Cipta projek di Supabase.
+2. Buka **SQL Editor**, kemudian jalankan fail [`supabase_schema.sql`](supabase_schema.sql).
+3. Dapatkan **Project URL** dan **Secret key** daripada Project Settings → API.
+4. Dalam Vercel, buka Project Settings → Environment Variables dan tambah:
+
+   - `SUPABASE_URL` = Project URL
+   - `SUPABASE_SERVICE_ROLE_KEY` = Secret key
+
+   Secret key hanya diletakkan di Vercel/server. Jangan masukkan ke browser atau GitHub.
+
+Selepas deployment baharu, `/api/rankings` akan membaca 100 rekod teratas dan pemain baharu akan tersenarai untuk semua orang.
 
 ## Jalankan di komputer sendiri
 
 ```bash
 npm install
-npm run dev
+SUPABASE_URL=https://PROJECT_REF.supabase.co SUPABASE_SERVICE_ROLE_KEY=YOUR_SECRET_KEY npm run dev
 ```
 
-Buka `http://localhost:8080`. Untuk rekod bersama semasa pembangunan, log masuk ke projek GCP dengan `gcloud auth application-default login` atau tetapkan `GOOGLE_APPLICATION_CREDENTIALS` kepada service-account key yang mempunyai akses Firestore.
-
-## Terbitkan ke GCP dan jana pautan permainan
-
-1. Cipta atau pilih projek GCP, kemudian hidupkan billing dan Firestore (pilih **Native mode** dan lokasi pangkalan data yang sesuai, contohnya `asia-southeast1`).
-2. Dalam terminal pada folder ini, jalankan:
-
-```bash
-gcloud auth login
-gcloud config set project PROJECT_ID_ANDA
-gcloud services enable run.googleapis.com firestore.googleapis.com cloudbuild.googleapis.com
-gcloud firestore databases create --location=asia-southeast1
-gcloud run deploy dream-metropolis --source . --region=asia-southeast1 --allow-unauthenticated
-```
-
-3. Arahan terakhir memaparkan **Service URL**. Itulah pautan yang anda boleh kongsi kepada semua pemain.
-
-Cloud Run menggunakan service account runtime lalai. Jika API tidak boleh membaca atau menulis Firestore, beri service account Cloud Run peranan `roles/datastore.user` dalam projek tersebut.
+Buka `http://localhost:8080`.
 
 ## Penting tentang pertandingan
 
-- Papan markah diurus pada pelayan dan tidak lagi bergantung pada `localStorage` sahaja.
-- Permainan ini masih mengira markah dalam pelayar. Oleh itu, leaderboard sesuai untuk aktiviti santai/pendidikan, bukan pertandingan berhadiah yang memerlukan pencegahan penipuan. Untuk pertandingan formal, tambah pengesahan pemain atau kiraan markah di pelayan.
-- Rekod lama boleh dipadamkan daripada koleksi Firestore `dreamMetropolisRankings` di Google Cloud Console.
+- Leaderboard awam sesuai untuk aktiviti pendidikan dan santai.
+- Skor masih dikira dalam browser, jadi ia bukan sistem anti-penipuan untuk pertandingan berhadiah tinggi.
+- Anda boleh memilih pemenang berdasarkan rekod `complete`, level, skor dan masa dalam Supabase Table Editor.
