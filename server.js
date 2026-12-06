@@ -1,13 +1,13 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Firestore, FieldValue } from '@google-cloud/firestore';
 
 const app = express();
 const port = Number(process.env.PORT || 8080);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const db = new Firestore();
-const collection = db.collection('dreamMetropolisRankings');
+const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const supabaseKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+const rankingsEndpoint = `${supabaseUrl}/rest/v1/dream_metropolis_rankings`;
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '8kb', strict: true }));
@@ -27,7 +27,7 @@ function parseRanking(body) {
   const id = cleanText(body?.id, 40);
   const player = cleanText(body?.player, 30);
   const city = cleanText(body?.city, 40);
-  const level = toInt(body?.level, 1, 6);
+  const level = toInt(body?.level, 1, 5);
   const score = toInt(body?.score, 0, 100);
   const seconds = toInt(body?.seconds, 1, 86400);
   if (!/^[a-f0-9]{32}$/i.test(id) || !player || !city || level === null || score === null || seconds === null || typeof body?.complete !== 'boolean') {
@@ -48,25 +48,42 @@ function isBetter(next, current) {
   return !current || compareRankings(next, current) < 0;
 }
 
+function requireSupabase(response) {
+  if (supabaseUrl && supabaseKey) return true;
+  response.status(503).json({ error: 'Leaderboard database is not configured yet.' });
+  return false;
+}
+
+async function supabaseRequest(url, options = {}) {
+  return fetch(url, {
+    ...options,
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+}
+
 app.get('/api/health', async (_request, response) => {
+  if (!supabaseUrl || !supabaseKey) return response.status(503).json({ ok: false, configured: false });
   try {
-    await db.listCollections();
-    response.json({ ok: true });
+    const result = await supabaseRequest(`${rankingsEndpoint}?select=id&limit=1`);
+    response.status(result.ok ? 200 : 503).json({ ok: result.ok, configured: true });
   } catch (error) {
-    console.error('Firestore health check failed', error);
-    response.status(503).json({ ok: false });
+    console.error('Supabase health check failed', error);
+    response.status(503).json({ ok: false, configured: true });
   }
 });
 
 app.get('/api/rankings', async (_request, response, next) => {
+  if (!requireSupabase(response)) return;
   try {
-    // Keep the read bounded; the final ordering is deliberately identical to the game UI.
-    const snapshot = await collection.orderBy('updatedAt', 'desc').limit(500).get();
-    const rows = snapshot.docs
-      .map((document) => ({ id: document.id, ...document.data() }))
-      .sort(compareRankings)
-      .slice(0, 100)
-      .map(({ id, player, city, level, complete, score, seconds }) => ({ id, player, city, level, complete, score, seconds }));
+    const query = '?select=id,player,city,level,complete,score,seconds&order=complete.desc,level.desc,score.desc,seconds.asc&limit=100';
+    const result = await supabaseRequest(`${rankingsEndpoint}${query}`);
+    if (!result.ok) throw new Error(`Supabase rankings read failed: ${result.status} ${await result.text()}`);
+    const rows = (await result.json()).sort(compareRankings);
     response.set('Cache-Control', 'no-store').json({ rows });
   } catch (error) {
     next(error);
@@ -74,18 +91,22 @@ app.get('/api/rankings', async (_request, response, next) => {
 });
 
 app.post('/api/rankings', async (request, response, next) => {
+  if (!requireSupabase(response)) return;
   const ranking = parseRanking(request.body);
   if (!ranking) return response.status(400).json({ error: 'Invalid ranking data.' });
 
   try {
-    const reference = collection.doc(ranking.id);
-    await db.runTransaction(async (transaction) => {
-      const existing = await transaction.get(reference);
-      const current = existing.exists ? { id: existing.id, ...existing.data() } : null;
-      if (isBetter(ranking, current)) {
-        transaction.set(reference, { ...ranking, updatedAt: FieldValue.serverTimestamp() });
-      }
+    const existingResult = await supabaseRequest(`${rankingsEndpoint}?select=id,player,city,level,complete,score,seconds&id=eq.${ranking.id}&limit=1`);
+    if (!existingResult.ok) throw new Error(`Supabase ranking lookup failed: ${existingResult.status} ${await existingResult.text()}`);
+    const existingRows = await existingResult.json();
+    if (existingRows[0] && !isBetter(ranking, existingRows[0])) return response.status(204).end();
+
+    const upsertResult = await supabaseRequest(`${rankingsEndpoint}?on_conflict=id`, {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(ranking),
     });
+    if (!upsertResult.ok) throw new Error(`Supabase ranking write failed: ${upsertResult.status} ${await upsertResult.text()}`);
     response.status(204).end();
   } catch (error) {
     next(error);
