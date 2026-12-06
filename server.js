@@ -69,7 +69,9 @@ app.get('/api/health', async (_request, response) => {
   if (!supabaseUrl || !supabaseKey) return response.status(503).json({ ok: false, configured: false });
   try {
     const result = await supabaseRequest(`${rankingsEndpoint}?select=id&limit=1`);
-    response.status(result.ok ? 200 : 503).json({ ok: result.ok, configured: true });
+    if (result.ok) return response.status(200).json({ ok: true, configured: true });
+    const detail = (await result.text()).replace(/[\r\n]+/g, ' ').slice(0, 240);
+    response.status(503).json({ ok: false, configured: true, status: result.status, detail });
   } catch (error) {
     console.error('Supabase health check failed', error);
     response.status(503).json({ ok: false, configured: true });
